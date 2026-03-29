@@ -1,0 +1,75 @@
+name: recipe_scanner_app
+description: "Recipe Scanner App — scan barcodes, QR codes, and recipe text via OCR."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # ── State Management ──────────────────────────────────────────────────────
+  flutter_bloc: ^8.1.6
+  equatable: ^2.0.5
+
+  # ── Navigation ────────────────────────────────────────────────────────────
+  go_router: ^14.2.7
+
+  # ── Networking ────────────────────────────────────────────────────────────
+  dio: ^5.7.0
+
+  # ── Local Storage (Hive) ─────────────────────────────────────────────────
+  hive_flutter: ^1.1.0
+  path_provider: ^2.1.4
+
+  # ── Camera & Scanning ─────────────────────────────────────────────────────
+  mobile_scanner: ^5.2.3          # live camera preview
+  image_picker: ^1.1.2            # receipt photo / gallery
+
+  # ── Dependency Injection ──────────────────────────────────────────────────
+  get_it: ^7.7.0
+
+  # ── Image & UI ────────────────────────────────────────────────────────────
+  cached_network_image: ^3.3.1
+  flutter_svg: ^2.0.10+1
+  shimmer: ^3.0.0
+  lottie: ^3.1.2
+  gap: ^3.0.1
+
+  # ── Permissions ───────────────────────────────────────────────────────────
+  permission_handler: ^11.3.1
+
+  # ── Utilities ─────────────────────────────────────────────────────────────
+  path: ^1.9.0
+  intl: ^0.19.0
+  logger: ^2.4.0
+  uuid: ^4.4.0
+  connectivity_plus: ^6.0.3
+
+  # ── Functional / Error Handling ──────────────────────────────────────────
+  dartz: ^0.10.1
+
+  # ── Code-Generation Annotations ──────────────────────────────────────────
+  freezed_annotation: ^2.4.1
+  json_annotation: ^4.9.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+  # Code generation
+  build_runner: ^2.4.11
+  hive_generator: ^2.0.1
+  json_serializable: ^6.8.0
+  freezed: ^2.5.2
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/
+    - assets/icons/
+    - assets/animations/
