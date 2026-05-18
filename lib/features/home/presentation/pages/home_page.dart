@@ -130,7 +130,7 @@ class _HomePageState extends State<HomePage> {
                     filterReceipts: _filterReceiptsBySearch,
                     onSeeAll: () {
                       StatefulNavigationShell.of(context).goBranch(
-                        1,
+                        Routes.shellTabBrowse,
                         initialLocation: false,
                       );
                     },
@@ -743,7 +743,7 @@ class _HomeReceiptTile extends StatelessWidget {
       shadowColor: Colors.transparent,
       child: InkWell(
         onTap: () {
-          StatefulNavigationShell.of(context).goBranch(1, initialLocation: false);
+          context.push(Routes.receiptDetail, extra: receipt);
         },
         borderRadius: BorderRadius.circular(18),
         splashColor: AppColors.primary.withValues(alpha: 0.07),

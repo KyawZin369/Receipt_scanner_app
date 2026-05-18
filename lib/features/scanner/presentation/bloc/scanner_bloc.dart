@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../domain/entities/scan_image_input.dart';
 import '../../../../domain/entities/scanned_receipt.dart';
 import '../../../../domain/usecases/scan_receipt_image_usecase.dart';
 import '../../../../domain/usecases/submit_expense_usecase.dart';
@@ -27,7 +28,7 @@ class ScannerBloc extends Bloc<ScannerEvent, ScannerState> {
   ) async {
     if (state is ScannerScanning) return;
     emit(const ScannerScanning());
-    final result = await scanReceiptImage(event.imagePath);
+    final result = await scanReceiptImage(event.image);
     result.fold(
       (failure) => emit(ScannerError(failure.message)),
       (receipt) => emit(ScannerSuccess(receipt)),

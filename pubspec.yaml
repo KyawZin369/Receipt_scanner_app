@@ -39,7 +39,7 @@ dependencies:
   gap: ^3.0.1
 
   # ── Permissions ───────────────────────────────────────────────────────────
-  permission_handler: ^11.3.1
+  permission_handler: ^12.0.1
 
   # ── Utilities ─────────────────────────────────────────────────────────────
   path: ^1.9.0
@@ -54,6 +54,9 @@ dependencies:
   # ── Code-Generation Annotations ──────────────────────────────────────────
   freezed_annotation: ^2.4.1
   json_annotation: ^4.9.0
+  camera: ^0.12.0+1
+  google_mlkit_text_recognition: ^0.15.1
+  text_analysis: ^1.0.0+2
 
 dev_dependencies:
   flutter_test:
@@ -73,3 +76,4 @@ flutter:
     - assets/images/
     - assets/icons/
     - assets/animations/
+    - assets/dictionaries/google_10000_english.txt

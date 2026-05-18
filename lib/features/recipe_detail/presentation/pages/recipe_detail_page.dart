@@ -64,39 +64,57 @@ class _RecipeDetailView extends StatelessWidget {
 
                       // ── Description ────────────────────────────────────
                       if (recipe.description.isNotEmpty) ...[
-                        _FieldRow(
-                          label: 'About',
-                          value: recipe.description,
+                        _SectionCard(
+                          child: _FieldRow(
+                            label: 'About',
+                            value: recipe.description,
+                          ),
                         ),
                         const Gap(20),
                       ],
 
                       // ── Details card ───────────────────────────────────
-                      _DetailsCard(recipe: recipe),
+                      _SectionCard(child: _DetailsCard(recipe: recipe)),
                       const Gap(20),
 
                       // ── Ingredients ────────────────────────────────────
                       if (recipe.ingredients.isNotEmpty) ...[
-                        _SectionLabel(label: 'Ingredients'),
-                        const Gap(12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: recipe.ingredients
-                              .map((i) => _IngredientChip(ingredient: i))
-                              .toList(),
+                        _SectionCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _SectionLabel(label: 'Ingredients'),
+                              const Gap(12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: recipe.ingredients
+                                    .map((i) => _IngredientChip(ingredient: i))
+                                    .toList(),
+                              ),
+                            ],
+                          ),
                         ),
                         const Gap(20),
                       ],
 
                       // ── Instructions ───────────────────────────────────
                       if (recipe.instructions.isNotEmpty) ...[
-                        _SectionLabel(label: 'Instructions'),
-                        const Gap(12),
-                        ...recipe.instructions.asMap().entries.map(
-                              (e) => _InstructionStep(
-                                  step: e.key + 1, text: e.value),
-                            ),
+                        _SectionCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _SectionLabel(label: 'Instructions'),
+                              const Gap(12),
+                              ...recipe.instructions.asMap().entries.map(
+                                    (e) => _InstructionStep(
+                                      step: e.key + 1,
+                                      text: e.value,
+                                    ),
+                                  ),
+                            ],
+                          ),
+                        ),
                       ],
                     ],
                   ),
@@ -140,7 +158,7 @@ class _AppBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SliverAppBar(
-      expandedHeight: 220,
+      expandedHeight: 250,
       pinned: true,
       backgroundColor: AppColors.background,
       scrolledUnderElevation: 0,
@@ -204,14 +222,53 @@ class _AppBar extends StatelessWidget {
         const Gap(8),
       ],
       flexibleSpace: FlexibleSpaceBar(
-        background: Container(
-          color: _heroBg,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Gap(60),
-              Text(_emoji, style: const TextStyle(fontSize: 72)),
-            ],
+        background: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                _heroBg.withValues(alpha: 0.95),
+                AppColors.primaryLight,
+              ],
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 96, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_emoji, style: const TextStyle(fontSize: 56)),
+                const Gap(8),
+                Text(
+                  recipe.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    height: 1.2,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const Gap(10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (recipe.category != null)
+                      _HeroPill(
+                        icon: Icons.category_outlined,
+                        label: recipe.category!,
+                      ),
+                    _HeroPill(
+                      icon: Icons.qr_code_scanner_rounded,
+                      label: recipe.scanType.name.toUpperCase(),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -233,6 +290,34 @@ class _MetaStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tiles = <Widget>[
+      if (recipe.prepTimeMinutes != null)
+        _MetaTile(
+          icon: Icons.timer_outlined,
+          value: '${recipe.prepTimeMinutes}m',
+          label: 'Prep',
+        ),
+      if (recipe.cookTimeMinutes != null)
+        _MetaTile(
+          icon: Icons.whatshot_outlined,
+          value: '${recipe.cookTimeMinutes}m',
+          label: 'Cook',
+        ),
+      if (recipe.servings != null)
+        _MetaTile(
+          icon: Icons.people_outline_rounded,
+          value: '${recipe.servings}',
+          label: 'Serves',
+        ),
+      if (recipe.rating != null)
+        _MetaTile(
+          icon: Icons.star_rounded,
+          value: recipe.rating!.toStringAsFixed(1),
+          label: 'Rating',
+          iconColor: Colors.amber,
+        ),
+    ];
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -247,34 +332,20 @@ class _MetaStrip extends StatelessWidget {
         ],
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          if (recipe.prepTimeMinutes != null)
-            _MetaTile(
-              icon: Icons.timer_outlined,
-              value: '${recipe.prepTimeMinutes}m',
-              label: 'Prep',
-            ),
-          if (recipe.cookTimeMinutes != null)
-            _MetaTile(
-              icon: Icons.whatshot_outlined,
-              value: '${recipe.cookTimeMinutes}m',
-              label: 'Cook',
-            ),
-          if (recipe.servings != null)
-            _MetaTile(
-              icon: Icons.people_outline_rounded,
-              value: '${recipe.servings}',
-              label: 'Serves',
-            ),
-          if (recipe.rating != null)
-            _MetaTile(
-              icon: Icons.star_rounded,
-              value: recipe.rating!.toStringAsFixed(1),
-              label: 'Rating',
-              iconColor: Colors.amber,
-            ),
-        ],
+        children: tiles
+            .asMap()
+            .entries
+            .map(
+              (entry) => Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    right: entry.key == tiles.length - 1 ? 0 : 8,
+                  ),
+                  child: entry.value,
+                ),
+              ),
+            )
+            .toList(),
       ),
     );
   }
@@ -320,35 +391,25 @@ class _DetailsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF1B6EF3).withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          if (recipe.category != null)
-            _DetailRow(
-              label: 'Category',
-              value: recipe.category!,
-              isFirst: true,
-            ),
-          if (recipe.sourceUrl != null)
-            _DetailRow(label: 'Source', value: recipe.sourceUrl!),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionLabel(label: 'Details'),
+        const Gap(4),
+        if (recipe.category != null)
           _DetailRow(
-            label: 'Scan type',
-            value: recipe.scanType.name.toUpperCase(),
-            isLast: true,
+            label: 'Category',
+            value: recipe.category!,
+            isFirst: true,
           ),
-        ],
-      ),
+        if (recipe.sourceUrl != null)
+          _DetailRow(label: 'Source', value: recipe.sourceUrl!),
+        _DetailRow(
+          label: 'Scan type',
+          value: recipe.scanType.name.toUpperCase(),
+          isLast: true,
+        ),
+      ],
     );
   }
 }
@@ -370,7 +431,7 @@ class _DetailRow extends StatelessWidget {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(vertical: 14),
           child: Row(
             children: [
               Text(
@@ -399,8 +460,42 @@ class _DetailRow extends StatelessWidget {
           ),
         ),
         if (!isLast)
-          const Divider(height: 1, indent: 16, endIndent: 16),
+          const Divider(height: 1),
       ],
+    );
+  }
+}
+
+class _HeroPill extends StatelessWidget {
+  const _HeroPill({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.82),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: AppColors.textSecondary),
+          const Gap(6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -452,6 +547,33 @@ class _FieldRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.outline.withValues(alpha: 0.5)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF1B6EF3).withValues(alpha: 0.06),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: child,
     );
   }
 }

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gap/gap.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injection.dart';
+import '../../../../core/router/routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/extensions/context_extension.dart';
 import '../../../../domain/entities/mart.dart';
@@ -18,8 +20,7 @@ class SavedRecipesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) =>
-          sl<SavedRecipesBloc>()..add(const SavedRecipesLoadEvent()),
+      create: (_) => sl<SavedRecipesBloc>()..add(const SavedRecipesLoadEvent()),
       child: const _SavedRecipesView(),
     );
   }
@@ -66,9 +67,9 @@ class _SavedRecipesView extends StatelessWidget {
             SavedRecipesInitial() => const AppLoading(),
             SavedRecipesLoading() => const AppLoading(),
             SavedRecipesError(:final message) => ErrorView(
-                message: message,
-                onRetry: () => _reloadWithFilter(context, null),
-              ),
+              message: message,
+              onRetry: () => _reloadWithFilter(context, null),
+            ),
             SavedRecipesLoaded(
               :final receipts,
               :final marts,
@@ -108,13 +109,15 @@ class _SavedRecipesView extends StatelessWidget {
                         ? _EmptyState(filterMartId: filterMartId)
                         : RefreshIndicator(
                             color: AppColors.primary,
-                            onRefresh: () async => _reloadWithFilter(
-                              context,
-                              filterMartId,
-                            ),
+                            onRefresh: () async =>
+                                _reloadWithFilter(context, filterMartId),
                             child: ListView.separated(
-                              padding:
-                                  const EdgeInsets.fromLTRB(20, 8, 20, 100),
+                              padding: const EdgeInsets.fromLTRB(
+                                20,
+                                8,
+                                20,
+                                100,
+                              ),
                               itemCount: receipts.length,
                               separatorBuilder: (_, __) => const Gap(10),
                               itemBuilder: (context, i) =>
@@ -174,13 +177,7 @@ class _MartFilterChips extends StatelessWidget {
                 (m) => Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: FilterChip(
-                    avatar: m.logoUrl.trim().isNotEmpty
-                        ? CircleAvatar(
-                            radius: 14,
-                            backgroundColor: AppColors.primaryLight,
-                            backgroundImage: NetworkImage(m.logoUrl),
-                          )
-                        : null,
+                    avatar: _MartChipAvatar(logoUrl: m.logoUrl),
                     label: Text(m.name),
                     selected: selectedMartId == m.id,
                     onSelected: (_) => onSelect(m.id),
@@ -203,132 +200,181 @@ class _MartFilterChips extends StatelessWidget {
   }
 }
 
+class _MartChipAvatar extends StatelessWidget {
+  const _MartChipAvatar({required this.logoUrl});
+
+  final String logoUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = logoUrl.trim();
+    if (url.isEmpty) return const SizedBox.shrink();
+
+    return CircleAvatar(
+      radius: 14,
+      backgroundColor: AppColors.primaryLight,
+      child: ClipOval(
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: CachedNetworkImage(
+            imageUrl: url,
+            fit: BoxFit.cover,
+            fadeInDuration: Duration.zero,
+            fadeOutDuration: Duration.zero,
+            placeholder: (_, __) => const Icon(
+              Icons.store_rounded,
+              size: 14,
+              color: AppColors.primary,
+            ),
+            errorWidget: (_, __, ___) => const Icon(
+              Icons.store_rounded,
+              size: 14,
+              color: AppColors.primary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ReceiptTile extends StatelessWidget {
   const _ReceiptTile({required this.receipt});
   final ScannedReceipt receipt;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => context.push(Routes.receiptDetail, extra: receipt),
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF1B6EF3).withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 3),
+        child: Ink(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF1B6EF3).withValues(alpha: 0.05),
+                blurRadius: 12,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: AppColors.primaryLight,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: receipt.imageUrl.trim().isEmpty
-                ? const Icon(
-                    Icons.receipt_long_rounded,
-                    color: AppColors.primary,
-                    size: 24,
-                  )
-                : CachedNetworkImage(
-                    imageUrl: receipt.imageUrl,
-                    fit: BoxFit.cover,
-                    placeholder: (_, __) => const Icon(
-                      Icons.receipt_long_rounded,
-                      color: AppColors.primary,
-                      size: 24,
-                    ),
-                    errorWidget: (_, __, ___) => const Icon(
-                      Icons.receipt_long_rounded,
-                      color: AppColors.primary,
-                      size: 24,
-                    ),
-                  ),
-          ),
-          const Gap(14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  receipt.displayTitle,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                const Gap(4),
-                Text(
-                  receipt.date.isNotEmpty ? receipt.date : 'No date',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                if (receipt.martName.trim().isNotEmpty) ...[
-                  const Gap(4),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.store_mall_directory_outlined,
-                        size: 14,
-                        color: AppColors.primary.withValues(alpha: 0.9),
-                      ),
-                      const Gap(4),
-                      Expanded(
-                        child: Text(
-                          receipt.martName.trim(),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                clipBehavior: Clip.antiAlias,
+                child: receipt.imageUrl.trim().isEmpty
+                    ? const Icon(
+                        Icons.receipt_long_rounded,
+                        color: AppColors.primary,
+                        size: 24,
+                      )
+                    : CachedNetworkImage(
+                        imageUrl: receipt.imageUrl,
+                        fit: BoxFit.cover,
+                        placeholder: (_, __) => const Icon(
+                          Icons.receipt_long_rounded,
+                          color: AppColors.primary,
+                          size: 24,
+                        ),
+                        errorWidget: (_, __, ___) => const Icon(
+                          Icons.receipt_long_rounded,
+                          color: AppColors.primary,
+                          size: 24,
                         ),
                       ),
+              ),
+              const Gap(14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      receipt.displayTitle,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const Gap(4),
+                    Text(
+                      receipt.date.isNotEmpty ? receipt.date : 'No date',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    if (receipt.martName.trim().isNotEmpty) ...[
+                      const Gap(4),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.store_mall_directory_outlined,
+                            size: 14,
+                            color: AppColors.primary.withValues(alpha: 0.9),
+                          ),
+                          const Gap(4),
+                          Expanded(
+                            child: Text(
+                              receipt.martName.trim(),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
+                    const Gap(4),
+                    Text(
+                      '${receipt.items.length} items',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textHint,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (receipt.currency.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
                   ),
-                ],
-                const Gap(4),
-                Text(
-                  '${receipt.items.length} items',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textHint,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryLight,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    receipt.currency,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
-          if (receipt.currency.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.primaryLight,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                receipt.currency,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.primary,
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }

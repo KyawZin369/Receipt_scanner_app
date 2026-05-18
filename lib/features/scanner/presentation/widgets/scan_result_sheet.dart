@@ -4,8 +4,10 @@ import 'package:gap/gap.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../domain/entities/income.dart';
 import '../../../../domain/entities/mart.dart';
 import '../../../../domain/entities/scanned_receipt.dart';
+import '../../../../domain/usecases/get_incomes_usecase.dart';
 import '../../../../domain/usecases/get_marts_usecase.dart';
 import '../bloc/scanner_bloc.dart';
 
@@ -38,22 +40,52 @@ class _ScanResultSheetBody extends StatefulWidget {
 
 class _ScanResultSheetBodyState extends State<_ScanResultSheetBody> {
   List<Mart> _marts = [];
+  List<Income> _incomes = [];
   bool _loadingMarts = true;
+  bool _loadingIncomes = true;
   String? _selectedMartId;
+  String? _selectedIncomeId;
 
   @override
   void initState() {
     super.initState();
-    _loadMarts();
+    _loadMartsAndIncomes();
   }
 
-  Future<void> _loadMarts() async {
-    final result = await sl<GetMartsUseCase>().call();
+  Future<void> _loadMartsAndIncomes() async {
+    final martsResult = await sl<GetMartsUseCase>().call();
+    final incomesResult = await sl<GetIncomesUseCase>().call();
     if (!mounted) return;
     setState(() {
       _loadingMarts = false;
-      _marts = result.fold((_) => <Mart>[], (list) => list);
+      _marts = martsResult.fold((_) => <Mart>[], (list) => list);
+      _loadingIncomes = false;
+      _incomes = incomesResult.fold((_) => <Income>[], (list) => list);
     });
+  }
+
+  String _expenseTotalForIncomeLink(ScannedReceipt r) {
+    final t = r.totalAmount.trim();
+    if (t.isNotEmpty) return t;
+    var sum = 0.0;
+    for (final line in r.items) {
+      sum += _parsePriceForLink(line.price);
+    }
+    if ((sum - sum.roundToDouble()).abs() < 1e-9) {
+      return sum.round().toString();
+    }
+    return sum.toStringAsFixed(2);
+  }
+
+  double _parsePriceForLink(String raw) {
+    final cleaned = raw.replaceAll(RegExp(r'[^0-9.]'), '');
+    if (cleaned.isEmpty) return 0.0;
+    final firstDot = cleaned.indexOf('.');
+    final normalized = firstDot == -1
+        ? cleaned
+        : cleaned.substring(0, firstDot + 1) +
+            cleaned.substring(firstDot + 1).replaceAll('.', '');
+    return double.tryParse(normalized) ?? 0.0;
   }
 
   void _onSave() {
@@ -69,9 +101,14 @@ class _ScanResultSheetBodyState extends State<_ScanResultSheetBody> {
         }
       }
     }
+    final incomeId = (_selectedIncomeId ?? '').trim();
+    final subtract = incomeId.isNotEmpty;
+    final totalStr = _expenseTotalForIncomeLink(widget.receipt);
     final toSave = widget.receipt.copyWith(
       martId: id ?? '',
       martName: selectedMart?.name ?? '',
+      linkedIncomeId: subtract ? incomeId : '',
+      linkedIncomeAmount: subtract ? totalStr : '',
     );
     bloc.add(ScannerSaveExpenseEvent(toSave));
   }
@@ -79,6 +116,9 @@ class _ScanResultSheetBodyState extends State<_ScanResultSheetBody> {
   @override
   Widget build(BuildContext context) {
     final receipt = widget.receipt;
+    final visibleWarnings = receipt.warnings
+        .where((w) => !w.toLowerCase().contains('skipped'))
+        .toList();
     return DraggableScrollableSheet(
       initialChildSize: 0.68,
       minChildSize: 0.35,
@@ -144,6 +184,17 @@ class _ScanResultSheetBodyState extends State<_ScanResultSheetBody> {
                           ),
                         ),
                       ],
+                      if (receipt.phone.trim().isNotEmpty) ...[
+                        const Gap(4),
+                        Text(
+                          receipt.phone.trim(),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: AppColors.textSecondary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -151,7 +202,7 @@ class _ScanResultSheetBodyState extends State<_ScanResultSheetBody> {
             ),
             const Gap(20),
 
-            if (receipt.warnings.isNotEmpty) ...[
+            if (visibleWarnings.isNotEmpty) ...[
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
@@ -173,7 +224,7 @@ class _ScanResultSheetBodyState extends State<_ScanResultSheetBody> {
                     const Gap(10),
                     Expanded(
                       child: Text(
-                        receipt.warnings.join('\n'),
+                        visibleWarnings.join('\n'),
                         style: TextStyle(
                           fontSize: 13,
                           color: Colors.amber.shade900,
@@ -246,8 +297,8 @@ class _ScanResultSheetBodyState extends State<_ScanResultSheetBody> {
                             line.priceWithCurrency.isNotEmpty
                                 ? line.priceWithCurrency
                                 : (receipt.currency.isNotEmpty
-                                    ? '${line.price} ${receipt.currency}'
-                                    : line.price),
+                                      ? '${line.price} ${receipt.currency}'
+                                      : line.price),
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
@@ -272,9 +323,9 @@ class _ScanResultSheetBodyState extends State<_ScanResultSheetBody> {
             if (receipt.rawText.trim().isNotEmpty) ...[
               const Gap(8),
               Theme(
-                data: Theme.of(context).copyWith(
-                  dividerColor: Colors.transparent,
-                ),
+                data: Theme.of(
+                  context,
+                ).copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   title: const Text(
@@ -331,9 +382,14 @@ class _ScanResultSheetBodyState extends State<_ScanResultSheetBody> {
                   fillColor: AppColors.background,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: AppColors.outline.withValues(alpha: 0.6)),
+                    borderSide: BorderSide(
+                      color: AppColors.outline.withValues(alpha: 0.6),
+                    ),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String?>(
@@ -356,6 +412,90 @@ class _ScanResultSheetBodyState extends State<_ScanResultSheetBody> {
                   ),
                 ),
               ),
+
+            const Gap(16),
+            Text(
+              'Income (optional)',
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const Gap(6),
+            Text(
+              'Choose an income to count this receipt against, or leave “Don’t subtract” so your income totals stay unchanged.',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary.withValues(alpha: 0.95),
+                height: 1.35,
+              ),
+            ),
+            const Gap(10),
+            if (_loadingIncomes)
+              const LinearProgressIndicator(minHeight: 2)
+            else if (_incomes.isEmpty)
+              Text(
+                'No income entries yet. Add income under the Income tab to track spending against it.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textHint.withValues(alpha: 0.95),
+                  height: 1.35,
+                ),
+              )
+            else
+              InputDecorator(
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: AppColors.background,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color: AppColors.outline.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String?>(
+                    isExpanded: true,
+                    value: _selectedIncomeId,
+                    hint: const Text('None'),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('Don’t subtract from income'),
+                      ),
+                      ..._incomes.map(
+                        (inc) => DropdownMenuItem<String?>(
+                          value: inc.id,
+                          child: Text(
+                            '${inc.name} · ${inc.amount}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: (v) => setState(() => _selectedIncomeId = v),
+                  ),
+                ),
+              ),
+            if (!_loadingIncomes &&
+                _incomes.isNotEmpty &&
+                (_selectedIncomeId ?? '').trim().isNotEmpty) ...[
+              const Gap(8),
+              Text(
+                'Subtract ${_expenseTotalForIncomeLink(receipt)} from the selected income (receipt total).',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary.withValues(alpha: 0.95),
+                  height: 1.35,
+                ),
+              ),
+            ],
 
             const Gap(16),
             ElevatedButton.icon(
@@ -389,7 +529,8 @@ class _TotalsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasSubtotal = receipt.subtotal.trim().isNotEmpty;
     final hasTax = receipt.tax.trim().isNotEmpty;
-    final hasAnyTotal = hasSubtotal || hasTax;
+    final hasTotalAmount = receipt.totalAmount.trim().isNotEmpty;
+    final hasAnyTotal = hasSubtotal || hasTax || hasTotalAmount;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -405,8 +546,10 @@ class _TotalsCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.surface,
                   borderRadius: BorderRadius.circular(8),
@@ -431,6 +574,8 @@ class _TotalsCard extends StatelessWidget {
               ),
             )
           else ...[
+            if (hasTotalAmount) _totalRow('Total amount', receipt.totalAmount),
+            if (hasTotalAmount && (hasSubtotal || hasTax)) const Gap(8),
             if (hasSubtotal) _totalRow('Subtotal', receipt.subtotal),
             if (hasSubtotal && hasTax) const Gap(6),
             if (hasTax) _totalRow('Tax', receipt.tax),
@@ -446,10 +591,7 @@ class _TotalsCard extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
-            fontSize: 14,
-            color: AppColors.textSecondary,
-          ),
+          style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
         ),
         Text(
           value,

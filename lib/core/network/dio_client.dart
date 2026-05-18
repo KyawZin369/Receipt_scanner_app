@@ -11,6 +11,12 @@ import '../../data/models/user_model.dart';
 class DioClient {
   DioClient._();
 
+  static String _normalizedReceiptApiUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return trimmed;
+    return trimmed.replaceFirst('0.0.0.0', '127.0.0.1');
+  }
+
   static Dio create() {
     final dio = Dio(
       BaseOptions(
@@ -24,24 +30,22 @@ class DioClient {
       ),
     );
 
-    dio.interceptors.addAll([
-      _LoggingInterceptor(),
-      _ErrorInterceptor(),
-    ]);
+    dio.interceptors.addAll([_LoggingInterceptor(), _ErrorInterceptor()]);
 
     return dio;
   }
 
   /// Receipt scanner API (multipart + JSON). Adds Bearer token from Hive when logged in.
   static Dio createReceiptScannerClient({required Box<UserModel> userBox}) {
+    final normalizedBaseUrl = _normalizedReceiptApiUrl(
+      AppConstants.receiptScannerBaseUrl,
+    );
     final dio = Dio(
       BaseOptions(
-        baseUrl: AppConstants.receiptScannerBaseUrl,
+        baseUrl: normalizedBaseUrl,
         connectTimeout: AppConstants.connectTimeout,
         receiveTimeout: AppConstants.receiveTimeout,
-        headers: {
-          'Accept': 'application/json',
-        },
+        headers: {'Accept': 'application/json'},
       ),
     );
 
@@ -97,8 +101,10 @@ class _LoggingInterceptor extends Interceptor {
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
-    AppLogger.e('✕ ${err.response?.statusCode} ${err.requestOptions.uri}',
-        error: err);
+    AppLogger.e(
+      '✕ ${err.response?.statusCode} ${err.requestOptions.uri}',
+      error: err,
+    );
     handler.next(err);
   }
 }

@@ -1,12 +1,15 @@
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gap/gap.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/extensions/context_extension.dart';
+import '../../../../domain/entities/scan_image_input.dart';
 import '../../../../shared/widgets/app_loading.dart';
 import '../bloc/scanner_bloc.dart';
 import '../widgets/scan_result_sheet.dart';
@@ -32,21 +35,59 @@ class _ScannerView extends StatefulWidget {
 }
 
 class _ScannerViewState extends State<_ScannerView> {
-  late final MobileScannerController _controller;
+  CameraController? _controller;
+  late final TextRecognizer _textRecognizer;
   bool _torchOn = false;
+  bool _initializingCamera = true;
+  bool _capturing = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = MobileScannerController(
-      detectionSpeed: DetectionSpeed.noDuplicates,
-      returnImage: false,
+    _textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    _initCamera();
+  }
+
+  Future<void> _initCamera() async {
+    final permission = await Permission.camera.request();
+    if (!permission.isGranted || !mounted) {
+      setState(() => _initializingCamera = false);
+      return;
+    }
+
+    final cameras = await availableCameras();
+    if (cameras.isEmpty || !mounted) {
+      setState(() => _initializingCamera = false);
+      return;
+    }
+
+    final selectedCamera = cameras.firstWhere(
+      (camera) => camera.lensDirection == CameraLensDirection.back,
+      orElse: () => cameras.first,
     );
+
+    final controller = CameraController(
+      selectedCamera,
+      ResolutionPreset.high,
+      enableAudio: false,
+      imageFormatGroup: ImageFormatGroup.jpeg,
+    );
+    await controller.initialize();
+    if (!mounted) {
+      await controller.dispose();
+      return;
+    }
+
+    setState(() {
+      _controller = controller;
+      _initializingCamera = false;
+    });
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
+    _textRecognizer.close();
     super.dispose();
   }
 
@@ -56,8 +97,52 @@ class _ScannerViewState extends State<_ScannerView> {
       imageQuality: 88,
     );
     if (file == null || !mounted) return;
-    if (!context.mounted) return;
-    context.read<ScannerBloc>().add(ScannerImagePickedEvent(file.path));
+    await _processImage(file);
+  }
+
+  Future<void> _takePhoto() async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized || _capturing) {
+      return;
+    }
+    setState(() => _capturing = true);
+    try {
+      final file = await controller.takePicture();
+      if (!mounted) return;
+      await _processImage(file);
+    } finally {
+      if (mounted) {
+        setState(() => _capturing = false);
+      }
+    }
+  }
+
+  Future<void> _processImage(XFile file) async {
+    final bytes = await file.readAsBytes();
+    final name = file.name.trim().isNotEmpty ? file.name : 'scan.jpg';
+    final recognizedText = await _extractText(file.path);
+    if (!mounted) return;
+    final scannerBloc = context.read<ScannerBloc>();
+    scannerBloc.add(
+      ScannerImagePickedEvent(
+        ScanImageInput(
+          bytes: bytes,
+          filename: name,
+          recognizedText: recognizedText,
+        ),
+      ),
+    );
+  }
+
+  Future<String> _extractText(String imagePath) async {
+    try {
+      final recognizedText = await _textRecognizer.processImage(
+        InputImage.fromFilePath(imagePath),
+      );
+      return recognizedText.text.trim();
+    } catch (_) {
+      return '';
+    }
   }
 
   @override
@@ -65,14 +150,12 @@ class _ScannerViewState extends State<_ScannerView> {
     return BlocListener<ScannerBloc, ScannerState>(
       listener: (context, state) {
         if (state is ScannerSuccess) {
-          _controller.stop();
           ScanResultSheet.show(context, state.receipt).whenComplete(() {
             if (!mounted || !context.mounted) return;
             final bloc = context.read<ScannerBloc>();
             if (bloc.state is ScannerSuccess) {
               bloc.add(const ScannerResetEvent());
             }
-            if (mounted) _controller.start();
           });
         }
         if (state is ScannerSaved) {
@@ -88,16 +171,18 @@ class _ScannerViewState extends State<_ScannerView> {
         backgroundColor: Colors.black,
         body: Stack(
           children: [
-            MobileScanner(
-              controller: _controller,
-              onDetect: (_) {},
-            ),
+            Positioned.fill(child: _buildCameraPreview()),
             const ScannerOverlay(),
             _TopBar(
               torchOn: _torchOn,
               onToggleTorch: () {
                 setState(() => _torchOn = !_torchOn);
-                _controller.toggleTorch();
+                final controller = _controller;
+                if (controller != null && controller.value.isInitialized) {
+                  controller.setFlashMode(
+                    _torchOn ? FlashMode.torch : FlashMode.off,
+                  );
+                }
               },
               onClose: () => Navigator.of(context).pop(),
             ),
@@ -120,7 +205,7 @@ class _ScannerViewState extends State<_ScannerView> {
               ),
             ),
             _BottomActions(
-              onTakePhoto: () => _pickImage(ImageSource.camera),
+              onTakePhoto: _takePhoto,
               onPickGallery: () => _pickImage(ImageSource.gallery),
             ),
             BlocBuilder<ScannerBloc, ScannerState>(
@@ -138,7 +223,7 @@ class _ScannerViewState extends State<_ScannerView> {
                         const AppLoading(),
                         const Gap(16),
                         Text(
-                          'Reading receipt…',
+                          'Scan data is loading…',
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.9),
                             fontSize: 15,
@@ -164,6 +249,28 @@ class _ScannerViewState extends State<_ScannerView> {
       ),
     );
   }
+
+  Widget _buildCameraPreview() {
+    if (_initializingCamera) {
+      return const Center(
+        child: CircularProgressIndicator(color: Colors.white),
+      );
+    }
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 24),
+          child: Text(
+            'Camera permission is required for live scanning.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white70, fontSize: 14),
+          ),
+        ),
+      );
+    }
+    return CameraPreview(controller);
+  }
 }
 
 class _TopBar extends StatelessWidget {
@@ -184,10 +291,7 @@ class _TopBar extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _NavBtn(
-              icon: Icons.close_rounded,
-              onTap: onClose,
-            ),
+            _NavBtn(icon: Icons.close_rounded, onTap: onClose),
             const Text(
               'Scan receipt',
               style: TextStyle(
@@ -311,11 +415,7 @@ class _ActionChipBtn extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  icon,
-                  color: Colors.white,
-                  size: 22,
-                ),
+                Icon(icon, color: Colors.white, size: 22),
                 const Gap(8),
                 Text(
                   label,

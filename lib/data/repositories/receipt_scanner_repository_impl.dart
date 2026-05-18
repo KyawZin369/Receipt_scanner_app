@@ -3,6 +3,7 @@ import 'package:dartz/dartz.dart';
 import '../../core/errors/exceptions.dart';
 import '../../core/errors/failures.dart';
 import '../../core/network/network_info.dart';
+import '../../domain/entities/scan_image_input.dart';
 import '../../domain/entities/scanned_receipt.dart';
 import '../../domain/repositories/receipt_scanner_repository.dart';
 import '../datasources/remote/receipt_scanner_remote_datasource.dart';
@@ -18,12 +19,12 @@ class ReceiptScannerRepositoryImpl implements ReceiptScannerRepository {
 
   @override
   Future<Either<Failure, ScannedReceipt>> scanReceiptImage(
-      String filePath) async {
+      ScanImageInput image) async {
     if (!await networkInfo.isConnected) {
       return const Left(NetworkFailure());
     }
     try {
-      final receipt = await remoteDatasource.scanReceipt(filePath);
+      final receipt = await remoteDatasource.scanReceipt(image);
       return Right(receipt);
     } on ServerException catch (e) {
       return Left(ServerFailure(e.message));

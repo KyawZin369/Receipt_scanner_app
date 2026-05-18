@@ -9,11 +9,11 @@ abstract class ScannerEvent extends Equatable {
 
 /// User picked or captured a receipt image; uploaded to `POST /scan/receipt`.
 class ScannerImagePickedEvent extends ScannerEvent {
-  final String imagePath;
-  const ScannerImagePickedEvent(this.imagePath);
+  final ScanImageInput image;
+  const ScannerImagePickedEvent(this.image);
 
   @override
-  List<Object?> get props => [imagePath];
+  List<Object?> get props => [image];
 }
 
 /// Persist scanned receipt via `POST /expenses` on the Python API.

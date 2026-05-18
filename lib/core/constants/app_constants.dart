@@ -11,7 +11,7 @@ class AppConstants {
   /// Physical device: your machine LAN IP, e.g. `http://192.168.1.10:8000`
   static const String receiptScannerBaseUrl = String.fromEnvironment(
     'RECEIPT_API_URL',
-    defaultValue: 'http://127.0.0.1:8000',
+    defaultValue: 'http://0.0.0.0:8000',
   );
 
   // API
